@@ -5,10 +5,10 @@ Reusable embed factory functions so every part of the bot has a
 consistent look and feel (matches config/settings.py branding).
 
 verification_panel_embed() is per-guild branded: each server can set its
-own Army Name and Crest Image URL via /setup -> Branding, so one server
-can say "Canadian Army" with its own crest while another says something
-else entirely. Falls back to settings.VERIFICATION_PANEL_TITLE /
-BOT_ICON_URL for any guild that hasn't configured branding yet.
+own Army Name via /setup -> Branding, so one server can say "Canadian Army"
+while another says something else entirely. Falls back to
+settings.VERIFICATION_PANEL_TITLE for any guild that hasn't configured
+branding yet. The panel no longer shows the big crest thumbnail.
 
 Everything else (footer text/icon, ticket panels, etc.) stays global
 platform branding - "Royal Guard Services" / "Darsh Industries" - since
@@ -18,6 +18,8 @@ that's product identity, not the roleplay theme.
 import discord
 from config import settings
 from database.mongodb import db
+
+VERIFICATION_PANEL_COLOR = 0x206694
 
 
 def powered_by_button() -> discord.ui.Button:
@@ -57,22 +59,19 @@ def info_embed(title: str, description: str = None) -> discord.Embed:
 
 async def verification_panel_embed(guild_id: int = None) -> discord.Embed:
     army_name = None
-    crest_url = settings.BOT_ICON_URL
 
     if guild_id is not None:
         config = await db.get_guild_config(guild_id)
         army_name = config.get("army_name")
-        crest_url = config.get("crest_url") or settings.BOT_ICON_URL
 
     title = f"{army_name.upper()} VERIFICATION SYSTEM V2" if army_name else settings.VERIFICATION_PANEL_TITLE
 
     embed = discord.Embed(
         title=title,
         description=settings.VERIFICATION_PANEL_DESCRIPTION,
-        color=settings.EMBED_COLOR,
+        color=VERIFICATION_PANEL_COLOR,
     )
     embed.set_author(name=settings.BOT_NAME, icon_url=settings.AUTHOR_ICON)
-    embed.set_thumbnail(url=crest_url)
     if settings.FOOTER_TEXT:
         embed.set_footer(text=settings.FOOTER_TEXT, icon_url=settings.FOOTER_ICON)
     return embed
