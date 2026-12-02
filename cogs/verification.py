@@ -23,6 +23,11 @@ account?" Yes/No as the Login button, and No opens a ticket to re-verify),
 Panels that were posted BEFORE a change keep their old buttons until
 /panel verification is run again.
 
+Both "Update Roles" buttons (the panel one and the one shown after "Yes, this
+is my account") share _update_roles_flow below. Unverified members get the
+orange "Update Roles" embed from utils/updateembeds.py; verified members get
+the same embed as /update (Nickname / Roles Added / Roles Removed).
+
 "Verify via Discord Connection": shows the same "Begin Verification" message as
 the Login flow. The member opens the link, logs in with Discord (identify +
 connections scopes) and the website (website/routes/discordconnect.py) saves
@@ -61,6 +66,7 @@ from utils import embeds
 from utils.permissions import require_level
 from utils import roblox
 from utils.timezones import get_timezone_label, all_timezone_labels
+from utils.updateembeds import not_verified_embed
 from cogs.update import sync_member_roles
 from utils.roblox import RobloxAPIError
 from config import settings
@@ -141,6 +147,38 @@ async def _apply_timezone_role(guild: discord.Guild, member: discord.Member, ver
     return label
 
 
+async def _update_roles_flow(interaction: discord.Interaction):
+    """Shared by both Update Roles buttons. Unverified -> orange 'Update Roles'
+    embed. Verified -> same embed as /update (Nickname / Roles Added / Roles Removed)."""
+    await interaction.response.defer(ephemeral=True)
+
+    verification = await db.get_verification(interaction.user.id)
+    if not verification:
+        return await interaction.followup.send(embed=not_verified_embed(interaction.user), ephemeral=True)
+
+    try:
+        added, removed, _ = await sync_member_roles(interaction.guild, interaction.user, int(verification["roblox_id"]))
+    except RobloxAPIError:
+        return await interaction.followup.send(
+            embed=embeds.error_embed(
+                "Roblox Temporarily Unavailable",
+                "Roblox's API didn't respond correctly just now, so no roles were changed. Please try again in a minute."
+            ),
+            ephemeral=True,
+        )
+
+    tz_label = await _apply_timezone_role(interaction.guild, interaction.user, verification)
+
+    embed = embeds.success_embed("Roles Update", "Succesfully updated user roles")
+    embed.add_field(name="Nickname", value=interaction.user.nick or interaction.user.name, inline=False)
+    embed.add_field(name="Roles Added", value=", ".join(added) if added else "None", inline=False)
+    embed.add_field(name="Roles Removed", value=", ".join(removed) if removed else "None", inline=False)
+    if tz_label:
+        embed.add_field(name="Timezone", value=tz_label, inline=False)
+
+    await interaction.followup.send(embed=embed, ephemeral=True)
+
+
 def _begin_verification_embed_and_view(oauth_url: str) -> tuple[discord.Embed, discord.ui.View]:
     embed = embeds.info_embed(
         settings.VERIFICATION_PANEL_TITLE,
@@ -211,37 +249,7 @@ class AlreadyVerifiedUpdateView(discord.ui.View):
 
     @discord.ui.button(label="Update Roles", style=discord.ButtonStyle.success)
     async def update_roles(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.defer(ephemeral=True)
-
-        verification = await db.get_verification(interaction.user.id)
-        if not verification:
-            return await interaction.followup.send(
-                embed=embeds.error_embed("Not Verified", "You need to verify your Roblox account first."),
-                ephemeral=True,
-            )
-
-        try:
-            added, removed, _ = await sync_member_roles(interaction.guild, interaction.user, int(verification["roblox_id"]))
-        except RobloxAPIError:
-            return await interaction.followup.send(
-                embed=embeds.error_embed(
-                    "Roblox Temporarily Unavailable",
-                    "Roblox's API didn't respond correctly just now, so no roles were changed. Please try again in a minute."
-                ),
-                ephemeral=True,
-            )
-
-        tz_label = await _apply_timezone_role(interaction.guild, interaction.user, verification)
-
-        desc = "Your roles are now up to date."
-        if added:
-            desc += f"\n**Added:** {', '.join(added)}"
-        if removed:
-            desc += f"\n**Removed:** {', '.join(removed)}"
-        if tz_label:
-            desc += f"\n**Timezone:** {tz_label}"
-
-        await interaction.followup.send(embed=embeds.success_embed("Roles Updated", desc), ephemeral=True)
+        await _update_roles_flow(interaction)
 
 
 class GameDoneView(discord.ui.View):
@@ -573,37 +581,7 @@ class VerificationView(discord.ui.View):
     @discord.ui.button(label="Update Roles", style=discord.ButtonStyle.success,
                         custom_id="royalguard:update_roles", row=1)
     async def update_roles(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.defer(ephemeral=True)
-
-        verification = await db.get_verification(interaction.user.id)
-        if not verification:
-            return await interaction.followup.send(
-                embed=embeds.error_embed("Not Verified", "You need to verify your Roblox account first."),
-                ephemeral=True,
-            )
-
-        try:
-            added, removed, _ = await sync_member_roles(interaction.guild, interaction.user, int(verification["roblox_id"]))
-        except RobloxAPIError:
-            return await interaction.followup.send(
-                embed=embeds.error_embed(
-                    "Roblox Temporarily Unavailable",
-                    "Roblox's API didn't respond correctly just now, so no roles were changed. Please try again in a minute."
-                ),
-                ephemeral=True,
-            )
-
-        tz_label = await _apply_timezone_role(interaction.guild, interaction.user, verification)
-
-        desc = "Your roles are now up to date."
-        if added:
-            desc += f"\n**Added:** {', '.join(added)}"
-        if removed:
-            desc += f"\n**Removed:** {', '.join(removed)}"
-        if tz_label:
-            desc += f"\n**Timezone:** {tz_label}"
-
-        await interaction.followup.send(embed=embeds.success_embed("Roles Updated", desc), ephemeral=True)
+        await _update_roles_flow(interaction)
 
 
 class Verification(commands.Cog):
