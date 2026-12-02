@@ -263,7 +263,7 @@ class Update(commands.Cog):
             denied.color = discord.Color(0xFFA500)
             return await interaction.response.send_message(embed=denied)
 
-        await interaction.response.defer(ephemeral=True)
+        await interaction.response.defer()
 
         if updating_other and target.bot:
             return await interaction.followup.send(
