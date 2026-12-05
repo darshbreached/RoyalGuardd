@@ -21,7 +21,8 @@ ERROR_COLOR = 0x800000
 WARNING_COLOR = 0xFFD700
 INFO_COLOR = 0x3498DB
 
-FOOTER_TEXT = BOT_VERSION
+# Footer text under every embed. Empty = no footer. To bring it back, set it to BOT_VERSION.
+FOOTER_TEXT = ""
 FOOTER_ICON = BOT_ICON_URL
 
 AUTHOR_TEXT = "Royal Guard"
