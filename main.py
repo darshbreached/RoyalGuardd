@@ -31,11 +31,11 @@ INTENTS.message_content = True
 INTENTS.invites = True
 
 # Switched off (files still exist - add the line back to re-enable):
-#   "cogs.invites", "cogs.automod", "cogs.antiraid", "cogs.globalban", "cogs.emailverify"
+#   "cogs.invites", "cogs.automod", "cogs.antiraid", "cogs.globalban", "cogs.emailverify",
+#   "cogs.grouprole", "cogs.antinuke", "cogs.dmannounce", "cogs.loa", "cogs.redeem"
 COGS = [
     "cogs.adminlevels",
     "cogs.groupbinds",
-    "cogs.grouprole",
     "cogs.rankbinds",
     "cogs.update",
     "cogs.verification",
@@ -47,7 +47,6 @@ COGS = [
     "cogs.setrank",
     "cogs.rankrequest",
     "cogs.reactionroles",
-    "cogs.antinuke",
     "cogs.setup",
     "cogs.bmt",
     "cogs.nuke",
@@ -59,9 +58,6 @@ COGS = [
     "cogs.errorhandler",
     "cogs.economy",
     "cogs.boosterroles",
-    "cogs.loa",
-    "cogs.dmannounce",
-    "cogs.redeem",
     "cogs.ticketverify",
     "cogs.modulegate",
     "cogs.rowifigroups",
