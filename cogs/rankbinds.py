@@ -15,10 +15,6 @@ nickname prefix (e.g. "[OF-8]") applied automatically during role sync.
 /rankbind view        - pick a group from a dropdown, then see every rank in it
                        (nickname prefix + bound roles) in a RoWifi-style embed
                        with a close button; pages automatically if long
-/rankbind list        - list current bindings for a group, paginated by
-                       character count (not a fixed line count) so a rank
-                       with many bound roles never blows past Discord's
-                       4096-char embed description limit
 /rankbind findrole    - look up which rank(s) a given Discord role is
                        bound to, by role ID/mention instead of by rank name
 /rankbind import      - bulk-create rankbinds from an uploaded text/CSV file,
@@ -28,6 +24,8 @@ nickname prefix (e.g. "[OF-8]") applied automatically during role sync.
                        hand from its dashboard/commands - RoWifi's public API
                        does not expose an export/list endpoint for rankbinds,
                        so this is the practical path, not automatic scraping.
+
+(The old /rankbind list command has been removed - use /rankbind view.)
 """
 
 import io
@@ -41,35 +39,6 @@ from utils.permissions import require_level
 
 MAX_CHARS_PER_PAGE = 3800
 MAX_ROLES_SHOWN_PER_RANK = 20
-
-
-def _format_rankbind_lines(binds: list) -> list:
-    """Groups rankbind documents by rank and returns one formatted line per rank.
-    Caps the number of role mentions shown per rank - a rank can have any
-    number of bound roles now (/rankbind add supports unlimited), and showing
-    all of them inline for a heavily-bound rank could produce a single line
-    long enough to blow past Discord's 4096-char embed description limit on
-    its own. Use /rankbind findrole to check whether a specific role is bound."""
-    by_rank = {}
-    for b in binds:
-        by_rank.setdefault(b["rank_id"], {"rank_name": b.get("rank_name", "Rank"), "roles": []})
-        by_rank[b["rank_id"]]["roles"].append(b)
-
-    lines = []
-    for rank_id, data in sorted(by_rank.items()):
-        role_mentions = []
-        for b in data["roles"]:
-            prefix = f" (`{b['nickname_prefix']}`)" if b.get("nickname_prefix") else ""
-            role_mentions.append(f"<@&{b['role_id']}>{prefix}")
-
-        shown = role_mentions[:MAX_ROLES_SHOWN_PER_RANK]
-        remainder = len(role_mentions) - len(shown)
-        role_text = ", ".join(shown)
-        if remainder > 0:
-            role_text += f", and {remainder} more (use /rankbind findrole to check a specific one)"
-
-        lines.append(f"**{data['rank_name']}** (`{rank_id}`) -> {role_text}")
-    return lines
 
 
 def _paginate_lines(lines: list) -> list:
@@ -149,46 +118,6 @@ def _build_view_blocks(binds: list) -> tuple:
         )
 
     return blocks, len(by_rank)
-
-
-class RankbindListView(discord.ui.View):
-    def __init__(self, title: str, pages: list, executor_id: int):
-        super().__init__(timeout=120)
-        self.title = title
-        self.pages = pages
-        self.current = 0
-        self.executor_id = executor_id
-        self._update_buttons()
-
-    def _update_buttons(self):
-        self.previous_page.disabled = self.current == 0
-        self.next_page.disabled = self.current == len(self.pages) - 1
-
-    def _embed(self):
-        embed = embeds.info_embed(self.title, self.pages[self.current])
-        embed.set_footer(text=f"Page {self.current + 1}/{len(self.pages)}")
-        return embed
-
-    async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        if interaction.user.id != self.executor_id:
-            await interaction.response.send_message(
-                embed=embeds.error_embed("Not Allowed", "Only the command executor can page through this list."),
-                ephemeral=True,
-            )
-            return False
-        return True
-
-    @discord.ui.button(label="Previous", style=discord.ButtonStyle.secondary)
-    async def previous_page(self, interaction: discord.Interaction, button: discord.ui.Button):
-        self.current -= 1
-        self._update_buttons()
-        await interaction.response.edit_message(embed=self._embed(), view=self)
-
-    @discord.ui.button(label="Next", style=discord.ButtonStyle.secondary)
-    async def next_page(self, interaction: discord.Interaction, button: discord.ui.Button):
-        self.current += 1
-        self._update_buttons()
-        await interaction.response.edit_message(embed=self._embed(), view=self)
 
 
 class RankbindViewPager(discord.ui.View):
@@ -370,10 +299,6 @@ class RankBinds(commands.Cog):
                                   callback=self.rankbind_view)
         )
         self.group.add_command(
-            app_commands.Command(name="list", description="List rankbinds for a group.",
-                                  callback=self.rankbind_list)
-        )
-        self.group.add_command(
             app_commands.Command(name="findrole", description="Find which rank(s) a Discord role is bound to.",
                                   callback=self.rankbind_findrole)
         )
@@ -502,26 +427,6 @@ class RankBinds(commands.Cog):
         )
         embed.set_author(name=interaction.user.display_name, icon_url=interaction.user.display_avatar.url)
         await interaction.response.send_message(embed=embed, view=RankbindGroupSelectView(groups, interaction.user.id))
-
-    @app_commands.describe(group_id="The Roblox group (start typing to search your bound groups)")
-    @app_commands.autocomplete(group_id=group_autocomplete)
-    async def rankbind_list(self, interaction: discord.Interaction, group_id: int):
-        await interaction.response.defer(ephemeral=True)
-
-        binds = await db.list_rankbinds(interaction.guild.id, group_id)
-        if not binds:
-            return await interaction.followup.send(
-                embed=embeds.info_embed("No Rankbinds", f"No rankbinds found for group `{group_id}`.")
-            )
-
-        lines = _format_rankbind_lines(binds)
-        pages = _paginate_lines(lines)
-
-        if len(pages) == 1:
-            return await interaction.followup.send(embed=embeds.info_embed(f"Rankbinds for {group_id}", pages[0]))
-
-        view = RankbindListView(f"Rankbinds for {group_id}", pages, interaction.user.id)
-        await interaction.followup.send(embed=view._embed(), view=view)
 
     @app_commands.describe(role="The Discord role to search for across all rankbinds")
     async def rankbind_findrole(self, interaction: discord.Interaction, role: discord.Role):
